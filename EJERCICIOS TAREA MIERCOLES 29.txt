@@ -1,0 +1,396 @@
+#p17.py
+import pyopencl as cl
+
+# Nombre del archivo de salida
+output_file = "info_opencl.txt"
+
+# Abrir el archivo en modo escritura
+with open(output_file, "w", encoding="utf-8") as f:
+    for platform in cl.get_platforms():
+        f.write("Plataforma: %s\n" % platform.name)
+        f.write("  Vendedor: %s\n" % platform.vendor)
+        f.write("  Versión: %s\n" % platform.version)
+
+        for device in platform.get_devices():
+            f.write("  Dispositivo: %s\n" % device.name)
+            f.write("    Velocidad máxima del reloj: %s MHz\n" % device.max_clock_frequency)
+            f.write("    Unidades de cómputo: %s\n" % device.max_compute_units)
+            f.write("    Memoria local: %s KB\n" % (device.local_mem_size / 1024))
+            f.write("    Memoria global: %s GB\n" % round(device.global_mem_size / 1073741824.0, 2))
+            f.write("\n")
+
+print(f"Información guardada en el archivo '{output_file}'")
+
+#p18.py
+import pyopencl as cl
+import numpy as np
+#import os  # Solo descomenta si necesitas seleccionar una plataforma específica
+
+# Si tienes varias plataformas OpenCL y quieres elegir una, descomenta esta línea:
+# os.environ['PYOPENCL_CTX'] = '0'
+
+# Datos de entrada en el host (CPU)
+a_host = np.array([0.1, 1.4, 2.3, 1.7])
+a_host = a_host.astype(np.float32)
+
+# Arreglo donde se guardará el resultado
+res_host = np.zeros(4, dtype=np.float32)
+
+# Crear un contexto y una cola de comandos (contexto: GPU o CPU seleccionada)
+ctx = cl.create_some_context()
+queue = cl.CommandQueue(ctx)
+
+# Crear flags de memoria
+mf = cl.mem_flags
+
+# Crear buffer de solo lectura para el input y buffer de escritura para el resultado
+a_dev = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=a_host)
+res_dev = cl.Buffer(ctx, mf.WRITE_ONLY, a_host.nbytes)
+
+#p19.py
+import pyopencl as cl
+import numpy as np
+
+# Tamaño de la matriz (n x n)
+n = 8
+
+# Creamos las matrices A y B con valores aleatorios o fijos
+a = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+b = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+c = np.empty_like(a)
+
+# Configuración de OpenCL
+ctx = cl.create_some_context()
+queue = cl.CommandQueue(ctx)
+
+# Creamos los buffers
+mf = cl.mem_flags
+a_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=a)
+b_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=b)
+c_buf = cl.Buffer(ctx, mf.WRITE_ONLY, c.nbytes)
+
+# Kernel de multiplicación de matrices
+prg = cl.Program(ctx, """
+__kernel void multiply(const unsigned int n,
+                       __global float* A,
+                       __global float* B,
+                       __global float* C)
+{
+    int row = get_global_id(0);
+    int col = get_global_id(1);
+    float sum = 0.0f;
+
+    for (int k = 0; k < n; k++)
+        sum += A[row * n + k] * B[k * n + col];
+
+    C[row * n + col] = sum;
+}
+""").build()
+
+# Ejecutamos el kernel
+prg.multiply(queue, (n, n), None,
+             np.uint32(n),
+             a_buf, b_buf, c_buf)
+
+# Copiamos el resultado de vuelta a la CPU
+cl.enqueue_copy(queue, c, c_buf)
+
+# Mostramos los resultados
+print("Matriz A")
+print(a.reshape(n,n))
+
+print("\nMatriz B")
+print(b.reshape(n,n))
+
+print("\nMatriz A*B")
+print(c.reshape(n,n))
+
+#p19B.py
+import numpy as np
+
+n = 8
+a = np.random.randint(10, size=(n*n))
+b = np.random.randint(10, size=(n*n))
+c = np.zeros((n*n), dtype=np.float32)
+a = a.astype(np.float32)
+b = b.astype(np.float32)
+
+def matmul(n, A, B, C):
+    for i in range(n):
+        for j in range(n):
+            tmp = 0.0
+            for k in range(n):
+                tmp += A[i * n + k] * B[k * n + j]
+            C[i * n + j] = tmp
+print("Matriz A")
+print(a.reshape(n,n))
+
+print("\nMatriz B")
+print(b.reshape(n,n))
+
+print("\nMatriz A*B")
+print(c.reshape(n,n))
+
+#p20.py________________________________
+
+import pyopencl as cl
+import numpy as np
+import time
+
+# Tamaño de la matriz (n x n)
+n = 8
+
+# Creamos las matrices A y B con valores aleatorios
+a = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+b = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+c = np.empty_like(a)
+
+# Configuración de OpenCL
+ctx = cl.create_some_context()
+queue = cl.CommandQueue(ctx)
+
+# Creamos los buffers
+mf = cl.mem_flags
+a_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=a)
+b_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=b)
+c_buf = cl.Buffer(ctx, mf.WRITE_ONLY, c.nbytes)
+
+# Kernel de multiplicación de matrices
+prg = cl.Program(ctx, """
+__kernel void multiply(const unsigned int n,
+                       __global float* A,
+                       __global float* B,
+                       __global float* C)
+{
+    int row = get_global_id(0);
+    int col = get_global_id(1);
+    float sum = 0.0f;
+
+    for (int k = 0; k < n; k++)
+        sum += A[row * n + k] * B[k * n + col];
+
+    C[row * n + col] = sum;
+}
+""").build()
+
+# Iniciamos el cronómetro
+start_time = time.time()
+
+# Ejecutamos el kernel
+prg.multiply(queue, (n, n), None,
+             np.uint32(n),
+             a_buf, b_buf, c_buf)
+
+# Copiamos el resultado de vuelta a la CPU
+cl.enqueue_copy(queue, c, c_buf)
+
+# Sincronizamos la cola (asegura que termine antes de medir)
+queue.finish()
+
+# Calculamos y mostramos el tiempo de ejecución
+end_time = time.time()
+print(f"Tiempo de ejecución: {end_time - start_time:.6f} segundos")
+
+# Si quieres ver las matrices, puedes descomentar estas líneas:
+# print("Matriz A:\n", a)
+# print("Matriz B:\n", b)
+# print("Resultado C = A * B:\n", c)
+
+#p21.py
+import numpy as np
+import time
+
+n = 8
+a = np.random.randint(10, size=(n*n))
+b = np.random.randint(10, size=(n*n))
+c = np.zeros((n*n), dtype=np.float32)
+a = a.astype(np.float32)
+b = b.astype(np.float32)
+
+def matmul(n, A, B, C):
+    for i in range(n):
+        for j in range(n):
+            tmp = 0.0
+            for k in range(n):
+                tmp += A[i * n + k] * B[k * n + j]
+            C[i * n + j] = tmp
+
+start = time.time()
+matmul(n, a, b, c)
+end = time.time()
+ 
+#print("Matriz A")
+#print(a.reshape(n,n))
+
+#print("\nMatriz B")
+#print(b.reshape(n,n))
+
+#print("\nMatriz A*B")
+#print(c.reshape(n,n))
+
+print(f"\nTiempo de ejecución: {end - start:.6f} segundos")
+
+--------------#p22.py---------------
+import pyopencl as cl
+import numpy as np
+import time
+
+# Tamaño de la matriz (n x n)
+n = 128
+
+# Creamos las matrices A y B con valores aleatorios
+a = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+b = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+c = np.empty_like(a)
+
+# Configuración de OpenCL
+ctx = cl.create_some_context()
+queue = cl.CommandQueue(ctx)
+
+# Creamos los buffers
+mf = cl.mem_flags
+a_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=a)
+b_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=b)
+c_buf = cl.Buffer(ctx, mf.WRITE_ONLY, c.nbytes)
+
+# Kernel de multiplicación de matrices
+prg = cl.Program(ctx, """
+__kernel void multiply(const unsigned int n,
+                       __global float* A,
+                       __global float* B,
+                       __global float* C)
+{
+    int row = get_global_id(0);
+    int col = get_global_id(1);
+    float sum = 0.0f;
+
+    for (int k = 0; k < n; k++)
+        sum += A[row * n + k] * B[k * n + col];
+
+    C[row * n + col] = sum;
+}
+""").build()
+
+# Iniciamos el cronómetro
+start_time = time.time()
+
+# Ejecutamos el kernel
+prg.multiply(queue, (n, n), None,
+             np.uint32(n),
+             a_buf, b_buf, c_buf)
+
+# Copiamos el resultado de vuelta a la CPU
+cl.enqueue_copy(queue, c, c_buf)
+
+# Sincronizamos la cola (asegura que termine antes de medir)
+queue.finish()
+
+# Calculamos y mostramos el tiempo de ejecución
+end_time = time.time()
+print(f"Tiempo de ejecución: {end_time - start_time:.6f} segundos")
+
+# Si quieres ver las matrices, puedes descomentar estas líneas:
+# print("Matriz A:\n", a)
+# print("Matriz B:\n", b)
+# print("Resultado C = A * B:\n", c)
+
+#p23.py
+import numpy as np
+import time
+
+n = 128
+a = np.random.randint(10, size=(n*n))
+b = np.random.randint(10, size=(n*n))
+c = np.zeros((n*n), dtype=np.float32)
+a = a.astype(np.float32)
+b = b.astype(np.float32)
+
+def matmul(n, A, B, C):
+    for i in range(n):
+        for j in range(n):
+            tmp = 0.0
+            for k in range(n):
+                tmp += A[i * n + k] * B[k * n + j]
+            C[i * n + j] = tmp
+
+start = time.process_time()
+matmul(n, a, b, c)
+end = time.process_time()
+ 
+#print("Matriz A")
+#print(a.reshape(n,n))
+
+#print("\nMatriz B")
+#print(b.reshape(n,n))
+
+#print("\nMatriz A*B")
+#print(c.reshape(n,n))
+
+print(f"\nTiempo de ejecución: {end - start:.6f} segundos")
+
+
+--------------#p24.py---------------
+import pyopencl as cl
+import numpy as np
+import time
+
+# Tamaño de la matriz (n x n)
+n = 128
+
+# Creamos las matrices A y B con valores aleatorios
+a = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+b = np.random.randint(1, 10, size=(n, n)).astype(np.float32)
+c = np.empty_like(a)
+
+# Configuración de OpenCL
+ctx = cl.create_some_context()
+queue = cl.CommandQueue(ctx)
+
+# Creamos los buffers
+mf = cl.mem_flags
+a_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=a)
+b_buf = cl.Buffer(ctx, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=b)
+c_buf = cl.Buffer(ctx, mf.WRITE_ONLY, c.nbytes)
+
+# Kernel de multiplicación de matrices
+prg = cl.Program(ctx, """
+__kernel void multiply(const unsigned int n,
+                       __global float* A,
+                       __global float* B,
+                       __global float* C)
+{
+    int row = get_global_id(0);
+    int col = get_global_id(1);
+    float sum = 0.0f;
+
+    for (int k = 0; k < n; k++)
+        sum += A[row * n + k] * B[k * n + col];
+
+    C[row * n + col] = sum;
+}
+""").build()
+
+ini = time.process_time()
+
+prg.multiply(queue, c.shape, None,
+             np.uint16(n),
+             np.uint16(n),
+             np.uint16(n),
+             a_buf, b_buf, c_buf)
+
+cl.enqueue_copy(queue, c, c_buf)
+
+fin = time.process_time()
+
+
+# Sincronizamos la cola (asegura que termine antes de medir)
+queue.finish()
+
+# Calculamos y mostramos el tiempo de ejecución
+end_time = time.time()
+print(f"Tiempo de ejecución: {end_time - start_time:.6f} segundos")
+
+# Si quieres ver las matrices, puedes descomentar estas líneas:
+# print("Matriz A:\n", a)
+# print("Matriz B:\n", b)
+# print("Resultado C = A * B:\n", c)
